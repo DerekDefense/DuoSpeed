@@ -7,6 +7,18 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence: GPL-3.0"></a>
 </p>
 
+<p align="center">
+  <img src="docs/images/ipad-results.jpg" width="48%" alt="Example results on an iPad: clean up to 900 Mbps, with a table of rates and a 60-second run">
+  <img src="docs/images/ipad-results-dark.jpg" width="48%" alt="The same results on an iPad in dark mode">
+</p>
+
+<p align="center">
+  <img src="docs/images/iphone-results.jpg" width="32%" alt="Example results on an iPhone">
+  <img src="docs/images/iphone-running-dark.jpg" width="32%" alt="A test running on an iPhone, in dark mode">
+</p>
+
+<p align="center"><sub>Screenshots show example results on Apple's simulators.</sub></p>
+
 It shares no code with [DuoLight](https://github.com/DerekDefense/DuoLight), so it can tell a slow network from a slow app.
 
 ## Features
