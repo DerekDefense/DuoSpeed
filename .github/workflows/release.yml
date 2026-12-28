@@ -1,0 +1,99 @@
+name: Release
+
+# Builds the unsigned DuoSpeed.ipa for DuoLoader and leaves it in a draft that nobody else sees. DuoSign checks where it comes from,
+# signs it and publishes it. Started by hand: Actions, Release, Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The new number, such as 1.0.1, or 1.0.1-beta.1 for a prerelease"
+        required: true
+      changes:
+        description: "What is new, in a sentence or two"
+        required: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  number:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      VERSION: ${{ inputs.version }}
+      DEFAULT: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          stop() { echo "::error::$*"; exit 1; }
+          [[ $GITHUB_REF == "refs/heads/$DEFAULT" ]] || stop "Releases are made from $DEFAULT."
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || stop "A version looks like this: 1.0.3, or 1.0.3-beta.1"
+          said=$(grep -oE 'MARKETING_VERSION = [^;]+' DuoSpeed.xcodeproj/project.pbxproj | sort -u | sed 's/.* = //' | tr -d '"')
+          [[ $said == "${VERSION%%-*}" ]] || stop "The Xcode project says $said and not $VERSION."
+          grep -qE "^## ${VERSION//./\\.} " CHANGELOG.md || stop "CHANGELOG.md says nothing about $VERSION."
+          published=$(gh api "repos/$GITHUB_REPOSITORY/tags?per_page=100" -q '.[].name') || stop "GitHub didn't say what is published."
+          ! grep -qxF "v$VERSION" <<<"$published" || stop "$VERSION is published already."
+
+  # GitHub gives this up if no Mac is free within 15 minutes. Then run it again.
+  build:
+    needs: number
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          xcodebuild -project DuoSpeed.xcodeproj -scheme DuoSpeed -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build >build.log 2>&1 ||
+            { grep -A6 'error: ' build.log | cut -c1-300 | head -100; tail -5 build.log; exit 1; }
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/DuoSpeed.app Payload/
+          zip -qryX DuoSpeed.ipa Payload
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with: { name: DuoSpeed, path: DuoSpeed.ipa, if-no-files-found: error }
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANGES: ${{ inputs.changes }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with: { name: DuoSpeed }
+      # The number that the app itself shows
+      - run: |
+          said=$(unzip -p DuoSpeed.ipa Payload/DuoSpeed.app/Info.plist | python3 -c 'import plistlib, sys; print(plistlib.loads(sys.stdin.buffer.read()).get("CFBundleShortVersionString"))')
+          [[ $said == "${VERSION%%-*}" ]] || { echo "::error::The app says $said and not $VERSION."; exit 1; }
+      - run: |
+          { echo "# $GITHUB_REPOSITORY $VERSION"; echo "# made from $GITHUB_SHA"; sha256sum DuoSpeed.ipa; } >checksums.txt; cat checksums.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with: { subject-path: "DuoSpeed.ipa, checksums.txt" }
+      - run: |
+          kind=; [[ $VERSION != *-* ]] || kind=--prerelease
+          {
+            printf '%s\n\n' "$CHANGES"
+            [[ -z $kind ]] || printf '**This is a prerelease,** for trying out what comes next. In DuoLoader, turn on *Include prereleases* for DuoSpeed to be offered it.\n\n'
+            echo "**For** iPhone and iPad with iOS or iPadOS 27.1 or later."
+            printf '\n**To install:** paste `https://github.com/%s` into DuoLoader on your Mac, choose your devices, and press Install. The file is unsigned, so it is signed with your own Apple account on the way. It cannot be opened on the iPhone itself.\n\n' "$GITHUB_REPOSITORY"
+            printf 'Made from the source at %s, in [this run](%s/%s/actions/runs/%s). `checksums.txt` is signed by its maker: see [Verifying a release](https://github.com/%s/blob/main/docs/security.md#verifying-a-release).\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_REPOSITORY"
+          } >notes.md
+          [[ $(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null) != true ]] || gh release delete "v$VERSION" --yes # an earlier draft of this number
+          gh release create "v$VERSION" --draft ${kind:+"$kind"} --target "$GITHUB_SHA" --title "DuoSpeed $VERSION" --notes-file notes.md DuoSpeed.ipa checksums.txt
+          printf 'DuoSpeed %s waits in DuoSign to be signed and published. Made from %s.\n' "$VERSION" "${GITHUB_SHA:0:7}" | tee -a "$GITHUB_STEP_SUMMARY"
