@@ -1,0 +1,24 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes: { label: Device and iOS version, placeholder: "iPad Pro M5, iPadOS 27.1" }
+    validations: { required: true }
+  - type: input
+    id: router
+    attributes: { label: Router and connection, placeholder: "Wi-Fi 7 router, 5 GHz, 160 MHz; PC by cable" }
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: From Share Report, after a test. Read it first and remove anything private, such as addresses or names.
+      render: text

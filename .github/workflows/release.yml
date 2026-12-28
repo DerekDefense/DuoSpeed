@@ -45,7 +45,7 @@ jobs:
   build:
     needs: number
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -59,6 +59,13 @@ jobs:
           zip -qryX DuoSpeed.ipa Payload
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with: { name: DuoSpeed, path: DuoSpeed.ipa, if-no-files-found: error }
+      # The README's screenshots, on Apple's simulators. A failure here never holds a release back.
+      - run: tools/pictures.sh
+        continue-on-error: true
+        timeout-minutes: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        continue-on-error: true
+        with: { name: pictures, path: "pictures/*.jpg", if-no-files-found: ignore }
 
   publish:
     needs: build

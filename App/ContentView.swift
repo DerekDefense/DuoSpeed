@@ -9,6 +9,7 @@ struct ContentView: View {
     @AppStorage("address") private var address = ""
     @State private var pattern = "game"
     @State private var copied = false
+    @State private var about = false
     @Environment(\.colorScheme) private var scheme
 
     private var host: String { address.trimmingCharacters(in: .whitespaces) }
@@ -16,8 +17,14 @@ struct ContentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("DuoSpeed")
-                    .font(.largeTitle.bold())
+                HStack {
+                    Text("DuoSpeed")
+                        .font(.largeTitle.bold())
+                    Spacer()
+                    Button("About", systemImage: "info.circle") { about = true }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                }
                 connection
                 controls
                 if tester.verdict != nil || tester.message != nil { result }
@@ -36,7 +43,16 @@ struct ContentView: View {
                 .ignoresSafeArea()
         }
         .tint(accent)
-        .task(id: host) { await tester.look(for: host) }
+        .sheet(isPresented: $about) { AboutView() }
+        .task(id: host) {
+            #if targetEnvironment(simulator)
+            if tester.stage() {
+                address = "192.168.1.20"
+                return
+            }
+            #endif
+            await tester.look(for: host)
+        }
     }
 
     private var connection: some View {

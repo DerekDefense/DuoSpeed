@@ -322,7 +322,7 @@ final class Tester {
         uname(&name)
         let machine = withUnsafeBytes(of: &name.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         var lines: [String] = [
-            "DuoSpeed report",
+            "DuoSpeed \(appVersion) report",
             "Device: \(UIDevice.current.model) (\(machine)), iOS \(UIDevice.current.systemVersion)",
             "Way: \(way)",
             link.map { "\($0.line), interface \($0.interface)" } ?? "PC: unknown",
